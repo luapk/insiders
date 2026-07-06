@@ -1,10 +1,15 @@
 import { GoogleGenAI } from '@google/genai';
 import { put } from '@vercel/blob';
+import { requireAuth } from './_auth.js';
 
 export const config = { maxDuration: 300 };
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  // Server-checked access gate — the client-side lock screen alone is cosmetic,
+  // and an open endpoint means anyone with the URL can spend the Veo budget.
+  if (!requireAuth(req, res)) return;
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {

@@ -1669,30 +1669,49 @@ video#result::-webkit-media-controls-start-playback-button { display: none !impo
 
 <script>
 // ─── LOCK SCREEN ──────────────────────────────────────────────────────────────
-const PASS = 'insiders';
+// The passphrase is validated SERVER-SIDE against the APP_PASSWORD env var — it
+// no longer exists anywhere in this file. The validated passphrase is kept for
+// the session and sent as x-app-key with every API call, so the endpoints
+// themselves are gated too (an unauthenticated caller gets a 401).
+function getAppKey() { return sessionStorage.getItem('app_key') || ''; }
 (function(){
-  if(sessionStorage.getItem('unlocked')==='1'){
+  if (sessionStorage.getItem('unlocked')==='1' && getAppKey()) {
     document.getElementById('lock-screen').style.display='none';
+  } else {
+    sessionStorage.removeItem('unlocked');
   }
 })();
 window.addEventListener('DOMContentLoaded', ()=>{ if(sessionStorage.getItem('unlocked')==='1') checkKeysBanner(); });
-function lockSubmit(){
-  const pw=document.getElementById('lock-pw').value;
-  if(pw===PASS){
-    sessionStorage.setItem('unlocked','1');
-    const el=document.getElementById('lock-screen');
-    el.style.transition='opacity 0.4s';el.style.opacity='0';
-    setTimeout(()=>{ el.style.display='none'; checkKeysBanner(); },400);
-  } else {
-    const inp=document.getElementById('lock-pw');
-    const err=document.getElementById('lock-err');
-    inp.classList.remove('shake');
-    void inp.offsetWidth;
-    inp.classList.add('shake');
-    inp.value='';
-    err.textContent='Incorrect passphrase';
-    setTimeout(()=>{ err.textContent=''; inp.classList.remove('shake'); },2000);
-  }
+async function lockSubmit(){
+  const pw  = document.getElementById('lock-pw').value;
+  const inp = document.getElementById('lock-pw');
+  const err = document.getElementById('lock-err');
+  const btn = document.getElementById('lock-submit');
+  btn.disabled = true;
+  let failMsg = 'Incorrect passphrase';
+  try {
+    const r = await fetch('/api/auth', { method:'POST', headers:{ 'x-app-key': pw } });
+    if (r.ok) {
+      sessionStorage.setItem('unlocked','1');
+      sessionStorage.setItem('app_key', pw);
+      const el=document.getElementById('lock-screen');
+      el.style.transition='opacity 0.4s';el.style.opacity='0';
+      setTimeout(()=>{ el.style.display='none'; checkKeysBanner(); },400);
+      btn.disabled = false;
+      return;
+    }
+    if (r.status !== 401) {
+      const d = await r.json().catch(()=>({}));
+      failMsg = d.error || `Server error (${r.status})`;
+    }
+  } catch(e) { failMsg = 'Cannot reach server — deploy to Vercel first'; }
+  btn.disabled = false;
+  inp.classList.remove('shake');
+  void inp.offsetWidth;
+  inp.classList.add('shake');
+  inp.value='';
+  err.textContent = failMsg;
+  setTimeout(()=>{ err.textContent=''; inp.classList.remove('shake'); },3000);
 }
 
 // ─── CONFIG (from localStorage — set via gear icon in header) ─────────────────
@@ -1770,12 +1789,16 @@ async function testKeys() {
 
   // Veo — ping the Vercel function with an empty body to check env config
   try {
-    const r = await fetch('/api/generate', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({}) });
+    const r = await fetch('/api/generate', { method: 'POST', headers: {'Content-Type':'application/json','x-app-key':getAppKey()}, body: JSON.stringify({}) });
     const d = await r.json().catch(() => ({}));
     if (r.status === 500 && d.error && d.error.includes('GEMINI_API_KEY')) {
       badge('t-veo','err','✗ set GEMINI_API_KEY in Vercel');
+    } else if (r.status === 500 && d.error && d.error.includes('APP_PASSWORD')) {
+      badge('t-veo','err','✗ set APP_PASSWORD in Vercel');
+    } else if (r.status === 401) {
+      badge('t-veo','err','✗ session expired — refresh & sign in');
     } else if (r.status === 400) {
-      // Reached handler and complained about missing prompt → env keys are present
+      // Reached handler and complained about missing prompt → env + auth are good
       badge('t-veo','ok','✓ server ready');
     } else if (r.status === 500) {
       badge('t-veo','err',`✗ ${d.error||'server error'}`);
@@ -2119,13 +2142,30 @@ async function submitVeo(promptText) {
   const ref = await getCharacterReference();
   const res = await fetch('/api/generate', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-app-key': getAppKey() },
     body: JSON.stringify({ prompt: promptText, format, model: veoModel, imageBase64: ref.data, imageMimeType: ref.mimeType }),
   });
   const d = await res.json().catch(() => ({}));
+  if (res.status === 401) throw new Error('Session expired — refresh the page and sign in again.');
   if (!res.ok) throw new Error(`Veo (${res.status}): ${d.error || res.statusText}`);
   if (!d.url) throw new Error('No URL returned from server');
   return d.url;
+}
+
+// Persist the restriped (campaign-voice) MP4 to Vercel Blob via a client upload —
+// direct browser→Blob, token-gated through /api/upload, no function body-size limit.
+// Without this the final asset only exists as an in-tab object URL and dies on refresh.
+async function uploadRestriped(mp4Blob) {
+  if (!window.VercelBlobClient) await loadScript(new URL('vendor/vercel-blob-client.js', location.href).href);
+  const { upload } = window.VercelBlobClient;
+  const result = await upload(`insiders_voiced_${Date.now()}.mp4`, mp4Blob, {
+    access: 'public',
+    contentType: 'video/mp4',
+    handleUploadUrl: '/api/upload',
+    headers: { 'x-app-key': getAppKey() },
+  });
+  if (!result?.url) throw new Error('Blob upload returned no URL');
+  return result.url;
 }
 
 // ─── VOICE RESTRIPE (ElevenLabs speech-to-speech) ─────────────────────────────
@@ -2264,9 +2304,20 @@ async function generate() {
           stepActive('step-sync','starting…');
           setH('Restriping voice…', 'Converting to your voice with ElevenLabs — timing preserved');
           const finalBlob = await restripeVoice(videoUrl, msg => stepActive('step-sync', msg));
-          finalUrl = URL.createObjectURL(finalBlob);
           stepDone('step-sync','✓');
           voiceTag = '🎙 ElevenLabs voice';
+          // Persist the restriped clip — it's the actual deliverable. If the upload
+          // fails, fall back to an in-tab object URL (playable now, lost on refresh).
+          try {
+            stepActive('step-sync','saving…');
+            finalUrl = await uploadRestriped(finalBlob);
+            stepDone('step-sync','✓');
+          } catch (upErr) {
+            console.error('Restriped clip upload failed:', upErr);
+            finalUrl = URL.createObjectURL(finalBlob);
+            stepDone('step-sync','✓ (not saved)');
+            toast('Voiced clip generated but not saved to storage — download it before refreshing.');
+          }
         } catch (e) {
           // Fall back to the original Veo voice so a restripe failure never blocks output.
           stepDone('step-sync','failed');
