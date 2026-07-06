@@ -861,6 +861,53 @@ header {
 
 .kbd { font-family: var(--mono); font-size: 9px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 4px; padding: 2px 6px; color: rgba(255,255,255,0.35); }
 
+/* variants control (sits in the dark glass CTA, so light text) */
+.variants-row { display: flex; align-items: center; gap: 10px; }
+.variants-label { font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255,255,255,0.5); }
+.cost-hint { font-family: var(--mono); font-size: 10px; color: var(--accent); }
+
+/* ─── VARIANT CHOOSER ────────────────────────────────────────────────── */
+#chooser {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  padding: 20px;
+  position: relative;
+  z-index: 1;
+  animation: fadeUp 0.4s ease-out;
+}
+.chooser-head { text-align: center; }
+.chooser-title { font-family: var(--serif); font-weight: 500; font-size: 22px; color: var(--text); }
+.chooser-sub { font-size: 11px; color: var(--text-3); font-family: var(--sans); margin-top: 3px; }
+.chooser-grid { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; align-items: center; max-width: 100%; }
+.chooser-tile {
+  position: relative;
+  cursor: pointer;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.18);
+  transition: transform 0.15s, border-color 0.15s;
+  flex: 0 0 auto;
+  background: #000;
+}
+.chooser-tile video { display: block; }
+.chooser-tile.ar-vert video { height: min(calc(100vh - 280px), 360px); width: auto; }
+.chooser-tile.ar-wide video { width: min(40vw, 320px); height: auto; }
+.chooser-tile:hover { transform: translateY(-3px); border-color: var(--accent); }
+.chooser-pick {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em;
+  color: #fff; background: linear-gradient(0deg, rgba(0,0,0,0.75), transparent);
+  opacity: 0; transition: opacity 0.15s;
+}
+.chooser-tile:hover .chooser-pick { opacity: 1; }
+
 /* ─── BACKGROUND ────────────────────────────────────────────────────── */
 .bg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 4px; }
 .bg-btn {
@@ -1651,6 +1698,15 @@ video#result::-webkit-media-controls-start-playback-button { display: none !impo
               <button class="mode-opt" data-model="quality" onclick="selectModel(this)"><i class="ph ph-sparkle"></i> Quality</button>
             </div>
           </div>
+          <div class="variants-row" title="Render several options at once, then pick the best. Only the chosen one gets the voice restripe.">
+            <span class="variants-label">Variants</span>
+            <div class="mode-toggle">
+              <button class="mode-opt active" data-variants="1" onclick="selectVariants(this)">1</button>
+              <button class="mode-opt" data-variants="3" onclick="selectVariants(this)">3</button>
+              <button class="mode-opt" data-variants="4" onclick="selectVariants(this)">4</button>
+            </div>
+            <span id="cost-hint" class="cost-hint">≈ $0.80</span>
+          </div>
           <div><span class="kbd">⌘ Return</span> <span style="color:rgba(255,255,255,0.35);font-family:var(--sans);font-size:10px">to generate</span></div>
         </div>
       </div>
@@ -1704,6 +1760,15 @@ video#result::-webkit-media-controls-start-playback-button { display: none !impo
         <button class="out-btn primary" id="dl-btn"><i class="ph ph-download-simple"></i> Download</button>
       </div>
       <div id="history-strip"></div>
+    </div>
+
+    <div id="chooser">
+      <div class="chooser-head">
+        <div class="chooser-title">Pick your favourite</div>
+        <div class="chooser-sub" id="chooser-sub">Tap a variant to keep it</div>
+      </div>
+      <div class="chooser-grid" id="chooser-grid"></div>
+      <button class="out-btn ghost" style="font-family:var(--sans);margin-top:6px" onclick="show('empty')"><i class="ph ph-arrow-left"></i> Discard &amp; start over</button>
     </div>
 
   </div>
@@ -2041,7 +2106,24 @@ function selectCast(el) {
 // Model mode toggle — keep both toggle instances (empty CTA + output bar) in sync.
 function selectModel(el) {
   veoModel = el.dataset.model;
-  document.querySelectorAll('.mode-opt').forEach(b => b.classList.toggle('active', b.dataset.model === veoModel));
+  // Scope to model buttons only — the variants toggle shares the .mode-opt class.
+  document.querySelectorAll('.mode-opt[data-model]').forEach(b => b.classList.toggle('active', b.dataset.model === veoModel));
+  updateCostHint();
+}
+
+// Rough per-clip cost (720p, 8s, audio) — Fast $0.10/s, Quality $0.40/s. See pricing docs.
+const CLIP_COST = { fast: 0.80, quality: 3.20 };
+function updateCostHint() {
+  const el = document.getElementById('cost-hint');
+  if (!el) return;
+  const total = (CLIP_COST[veoModel] || CLIP_COST.fast) * variantCount;
+  el.textContent = `≈ $${total.toFixed(2)}`;
+}
+function selectVariants(el) {
+  variantCount = parseInt(el.dataset.variants, 10) || 1;
+  document.querySelectorAll('.mode-opt[data-variants]').forEach(b => b.classList.toggle('active', b === el));
+  updateCostHint();
+  tick();
 }
 
 function getPhrase() {
@@ -2057,7 +2139,10 @@ function tick() {
   const hasPhrase = noVoice || getPhrase();
   const ready     = mood && hasPhrase && !busy;
   document.getElementById('go-btn').disabled = !ready;
-  document.getElementById('go-label').textContent = noVoice ? 'Generate clip' : 'Generate clip + voice';
+  const label = variantCount > 1
+    ? `Generate ${variantCount} variants`
+    : (noVoice ? 'Generate clip' : 'Generate clip + voice');
+  document.getElementById('go-label').textContent = label;
 }
 
 // ─── JWT ──────────────────────────────────────────────────────────────────────
@@ -2318,68 +2403,120 @@ async function generate() {
   const phrase    = getPhrase();
   const noVoice   = document.getElementById('no-voice-toggle').checked;
   const withVoice = !noVoice && phrase;
+  const n         = variantCount;
 
   busy = true; tick(); show('loading'); resetSteps();
-  // Unused legacy steps stay hidden; the restripe step only shows for voiced clips.
+  // Unused legacy steps stay hidden. With fan-out, the restripe runs only on the
+  // chosen variant, so the restripe step is hidden until then when n > 1.
   document.getElementById('step-tts').style.display  = 'none';
   document.getElementById('step-host').style.display = 'none';
-  document.getElementById('step-sync').style.display = withVoice ? 'flex' : 'none';
-
-  let finalUrl = null;
+  document.getElementById('step-sync').style.display = (withVoice && n === 1) ? 'flex' : 'none';
 
   try {
     setH('Compiling shot…', 'Assembling prompt for Veo 3.1');
     const prompt = await compileMasterShot(withVoice ? phrase : '');
     lastPrompt = prompt;
 
-    stepActive('step-video','queued');
-    setH('Generating video…', veoModel === 'quality' ? 'Veo 3.1 Quality is rendering — this takes 2–4 min' : 'Veo 3.1 Fast is rendering — this takes 1–3 min');
-    const videoUrl = await submitVeo(prompt);
-    stepDone('step-video','✓');
-    finalUrl = videoUrl;
-
-    // Voiced clips: restripe Veo's voice into the chosen ElevenLabs voice.
-    voiceTag = '';
-    if (withVoice) {
-      if (!getELEVEN_KEY()) {
-        // No key → the restripe can't run. Make this unmistakable rather than silent.
-        stepDone('step-sync','no key');
-        voiceTag = '⚠ Veo voice — add ElevenLabs key';
-        toast('No ElevenLabs key set (gear icon) — playing Veo’s own voice instead.');
-      } else {
-        try {
-          stepActive('step-sync','starting…');
-          setH('Restriping voice…', 'Converting to your voice with ElevenLabs — timing preserved');
-          const finalBlob = await restripeVoice(videoUrl, msg => stepActive('step-sync', msg));
-          stepDone('step-sync','✓');
-          voiceTag = '🎙 ElevenLabs voice';
-          // Persist the restriped clip — it's the actual deliverable. If the upload
-          // fails, fall back to an in-tab object URL (playable now, lost on refresh).
-          try {
-            stepActive('step-sync','saving…');
-            finalUrl = await uploadRestriped(finalBlob);
-            stepDone('step-sync','✓');
-          } catch (upErr) {
-            console.error('Restriped clip upload failed:', upErr);
-            finalUrl = URL.createObjectURL(finalBlob);
-            stepDone('step-sync','✓ (not saved)');
-            toast('Voiced clip generated but not saved to storage — download it before refreshing.');
-          }
-        } catch (e) {
-          // Fall back to the original Veo voice so a restripe failure never blocks output.
-          stepDone('step-sync','failed');
-          voiceTag = '⚠ Veo voice (restripe failed)';
-          console.error('Voice restripe failed:', e);
-          toast('Voice restripe failed — using Veo voice. ' + e.message);
-        }
-      }
+    if (n === 1) {
+      stepActive('step-video','queued');
+      setH('Generating video…', veoModel === 'quality' ? 'Veo 3.1 Quality is rendering — this takes 2–4 min' : 'Veo 3.1 Fast is rendering — this takes 1–3 min');
+      const videoUrl = await submitVeo(prompt);
+      stepDone('step-video','✓');
+      const finalUrl = await finalizeVoice(videoUrl, withVoice);
+      showVideo(finalUrl, phrase, noVoice ? 'No voice' : phrase);
+      addHistory(finalUrl, mood?.toUpperCase()||'CUSTOM');
+    } else {
+      // Fan out N independent renders in parallel; each seed differs naturally.
+      stepActive('step-video',`0/${n}`);
+      setH('Generating variants…', `Rendering ${n} options in parallel — pick your favourite`);
+      let done = 0;
+      const settled = await Promise.allSettled(Array.from({ length: n }, () =>
+        submitVeo(prompt).then(u => { done++; stepActive('step-video', `${done}/${n}`); return u; })
+      ));
+      const urls = settled.filter(r => r.status === 'fulfilled').map(r => r.value);
+      if (!urls.length) throw new Error('All variants failed: ' + (settled[0]?.reason?.message || 'unknown error'));
+      if (urls.length < n) toast(`${n - urls.length} of ${n} variants failed — showing ${urls.length}.`);
+      stepDone('step-video','✓');
+      showVariantChooser(urls, phrase, noVoice, withVoice);
     }
-
-    showVideo(finalUrl, phrase, noVoice ? 'No voice' : phrase);
-    addHistory(finalUrl, mood?.toUpperCase()||'CUSTOM');
-
   } catch(err) { showError(err.message); }
 
+  busy = false; tick();
+}
+
+// Given a raw Veo clip URL, apply the ElevenLabs voice restripe + persist if voiced.
+// Drives the step-sync pipeline row and sets voiceTag. Returns the URL to show/keep.
+// Every failure falls back to the Veo-voiced clip so output is never blocked.
+async function finalizeVoice(videoUrl, withVoice) {
+  voiceTag = '';
+  if (!withVoice) return videoUrl;
+  const stepSync = document.getElementById('step-sync');
+  stepSync.style.display = 'flex';
+  if (!getELEVEN_KEY()) {
+    stepDone('step-sync','no key');
+    voiceTag = '⚠ Veo voice — add ElevenLabs key';
+    toast('No ElevenLabs key set (gear icon) — playing Veo’s own voice instead.');
+    return videoUrl;
+  }
+  try {
+    stepActive('step-sync','starting…');
+    setH('Restriping voice…', 'Converting to your voice with ElevenLabs — timing preserved');
+    const finalBlob = await restripeVoice(videoUrl, msg => stepActive('step-sync', msg));
+    stepDone('step-sync','✓');
+    voiceTag = '🎙 ElevenLabs voice';
+    // Persist the restriped clip — it's the actual deliverable.
+    try {
+      stepActive('step-sync','saving…');
+      const savedUrl = await uploadRestriped(finalBlob);
+      stepDone('step-sync','✓');
+      return savedUrl;
+    } catch (upErr) {
+      console.error('Restriped clip upload failed:', upErr);
+      stepDone('step-sync','✓ (not saved)');
+      toast('Voiced clip generated but not saved to storage — download it before refreshing.');
+      return URL.createObjectURL(finalBlob);
+    }
+  } catch (e) {
+    stepDone('step-sync','failed');
+    voiceTag = '⚠ Veo voice (restripe failed)';
+    console.error('Voice restripe failed:', e);
+    toast('Voice restripe failed — using Veo voice. ' + e.message);
+    return videoUrl;
+  }
+}
+
+// Render the picker grid for a fan-out. Picking a tile finalises just that variant.
+function showVariantChooser(urls, phrase, noVoice, withVoice) {
+  const grid = document.getElementById('chooser-grid');
+  grid.innerHTML = '';
+  const arClass = format === '9:16' ? 'ar-vert' : 'ar-wide';
+  document.getElementById('chooser-sub').textContent = withVoice
+    ? 'Tap your favourite — the voice restripe runs on just that one'
+    : 'Tap your favourite to keep it';
+  urls.forEach((u) => {
+    const d = document.createElement('div');
+    d.className = 'chooser-tile ' + arClass;
+    d.innerHTML = `<video src="${u}" autoplay loop muted playsinline></video><div class="chooser-pick"><i class="ph ph-check-circle"></i> Pick this</div>`;
+    d.onclick = () => finalizeVariant(u, phrase, noVoice, withVoice);
+    grid.appendChild(d);
+  });
+  show('chooser');
+}
+
+// Finalise the chosen variant: restripe (if voiced) then show + keep it.
+async function finalizeVariant(url, phrase, noVoice, withVoice) {
+  if (busy) return;
+  busy = true; tick();
+  try {
+    if (withVoice && getELEVEN_KEY()) {
+      show('loading'); resetSteps();
+      ['step-tts','step-host','step-video'].forEach(id => document.getElementById(id).style.display = 'none');
+      document.getElementById('step-sync').style.display = 'flex';
+    }
+    const finalUrl = await finalizeVoice(url, withVoice);
+    showVideo(finalUrl, phrase, noVoice ? 'No voice' : phrase);
+    addHistory(finalUrl, mood?.toUpperCase()||'CUSTOM');
+  } catch(err) { showError(err.message); }
   busy = false; tick();
 }
 
@@ -2401,6 +2538,7 @@ function show(state) {
   document.getElementById('empty').style.display   = state==='empty'   ? 'flex':'none';
   document.getElementById('loading').style.display = state==='loading' ? 'flex':'none';
   document.getElementById('output').style.display  = state==='output'  ? 'flex':'none';
+  document.getElementById('chooser').style.display = state==='chooser' ? 'flex':'none';
 }
 
 async function showVideo(url, phrase, phraseLabel) {
@@ -2529,7 +2667,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-show('empty'); tick();
+show('empty'); tick(); updateCostHint();
 </script>
 </body>
 </html>
