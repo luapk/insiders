@@ -1216,6 +1216,34 @@ video#result::-webkit-media-controls-start-playback-button { display: none !impo
   justify-content: center;
 }
 #settings-modal.open { display: flex; }
+
+/* prompt viewer reuses the settings modal chrome */
+#prompt-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 88888;
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(6px);
+  align-items: center;
+  justify-content: center;
+}
+#prompt-modal.open { display: flex; }
+.prompt-text {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-2);
+  background: rgba(0,0,0,0.18);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 4px 0 2px;
+  max-height: 46vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 .settings-card {
   background: linear-gradient(160deg, #ffffff 0%, #f5f5f2 100%);
   border: 1px solid var(--line-hi);
@@ -1391,6 +1419,21 @@ video#result::-webkit-media-controls-start-playback-button { display: none !impo
       </button>
       <button class="settings-save" onclick="saveSettings()">
         <i class="ph ph-floppy-disk"></i> Save
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── COMPILED PROMPT VIEWER ───────────────────────────────────────────── -->
+<div id="prompt-modal">
+  <div class="settings-card" style="max-width:640px">
+    <div class="settings-title">Compiled Veo prompt</div>
+    <div class="settings-sub">The exact multi-block prompt behind this clip — copy it to reproduce or tweak the result.</div>
+    <pre id="prompt-text" class="prompt-text"></pre>
+    <div class="settings-actions">
+      <button class="settings-cancel" onclick="closePrompt()">Close</button>
+      <button class="settings-save" onclick="copyPrompt()">
+        <i class="ph ph-copy"></i> Copy
       </button>
     </div>
   </div>
@@ -1656,6 +1699,7 @@ video#result::-webkit-media-controls-start-playback-button { display: none !impo
           <button class="mode-opt active" data-model="fast" onclick="selectModel(this)"><i class="ph ph-lightning"></i> Fast</button>
           <button class="mode-opt" data-model="quality" onclick="selectModel(this)"><i class="ph ph-sparkle"></i> Quality</button>
         </div>
+        <button class="out-btn ghost" onclick="showPrompt()"><i class="ph ph-code"></i> Prompt</button>
         <button class="out-btn ghost" onclick="generate()"><i class="ph ph-arrows-clockwise"></i> Regenerate</button>
         <button class="out-btn primary" id="dl-btn"><i class="ph ph-download-simple"></i> Download</button>
       </div>
@@ -1891,7 +1935,9 @@ FOREGROUND DRIFT: Strange soft-focus biological elements lifted from this microb
 
 // ─── STATE ────────────────────────────────────────────────────────────────────
 let mood = null, format = '9:16', background = 'studio', activeCat = 'branded', selectedPhrase = null, cameraMove = null, cast = 'solo', veoModel = 'fast';
-let voiceTag = '';  // shows the output's voice source (ElevenLabs vs Veo fallback)
+let voiceTag = '';    // shows the output's voice source (ElevenLabs vs Veo fallback)
+let lastPrompt = '';  // the exact compiled Veo prompt behind the current clip (for reproducibility)
+let variantCount = 1; // how many variants to fan out per generate
 let busy = false, history = [];
 
 // ─── CHAR DROPDOWN ────────────────────────────────────────────────────────────
@@ -2284,6 +2330,7 @@ async function generate() {
   try {
     setH('Compiling shot…', 'Assembling prompt for Veo 3.1');
     const prompt = await compileMasterShot(withVoice ? phrase : '');
+    lastPrompt = prompt;
 
     stepActive('step-video','queued');
     setH('Generating video…', veoModel === 'quality' ? 'Veo 3.1 Quality is rendering — this takes 2–4 min' : 'Veo 3.1 Fast is rendering — this takes 1–3 min');
@@ -2451,6 +2498,18 @@ function addHistory(url, label) {
     strip.appendChild(d);
   });
 }
+
+// ─── COMPILED PROMPT VIEWER ────────────────────────────────────────────────────
+function showPrompt() {
+  if (!lastPrompt) { toast('Generate a clip first to see its prompt.'); return; }
+  document.getElementById('prompt-text').textContent = lastPrompt;
+  document.getElementById('prompt-modal').classList.add('open');
+}
+function closePrompt() { document.getElementById('prompt-modal').classList.remove('open'); }
+function copyPrompt() {
+  navigator.clipboard.writeText(lastPrompt).then(() => toast('Prompt copied')).catch(() => toast('Copy failed'));
+}
+document.getElementById('prompt-modal').addEventListener('click', function(e){ if (e.target === this) closePrompt(); });
 
 function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function toast(msg) { const el=document.getElementById('toast'); el.textContent=msg; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2200); }
