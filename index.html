@@ -1529,27 +1529,24 @@ video#result::-webkit-media-controls-start-playback-button { display: none !impo
         </div>
         <div class="char-dropdown" id="charDropdown">
           <div class="char-option active" onclick="selectChar(this)">
-            <div class="char-option-dot" style="background:#9d71ff"></div>
+            <div class="char-option-dot" style="background:#7ed957"></div>
             <div class="char-option-name">Gut Bacteria</div>
           </div>
-          <div class="char-option disabled">
-            <div class="char-option-dot" style="background:#ffd740"></div>
+          <div class="char-option" onclick="selectChar(this)">
+            <div class="char-option-dot" style="background:#38bdf8"></div>
             <div class="char-option-name">Energy Cell</div>
-            <span class="soon-pill">Soon</span>
           </div>
-          <div class="char-option disabled">
-            <div class="char-option-dot" style="background:#ff7043"></div>
+          <div class="char-option" onclick="selectChar(this)">
+            <div class="char-option-dot" style="background:#e8d8c0"></div>
             <div class="char-option-name">Hair Cell</div>
-            <span class="soon-pill">Soon</span>
+          </div>
+          <div class="char-option" onclick="selectChar(this)">
+            <div class="char-option-dot" style="background:#9fe8f5"></div>
+            <div class="char-option-name">Immune Cell</div>
           </div>
           <div class="char-option disabled">
             <div class="char-option-dot" style="background:#00e676"></div>
             <div class="char-option-name">Muscle Cell</div>
-            <span class="soon-pill">Soon</span>
-          </div>
-          <div class="char-option disabled">
-            <div class="char-option-dot" style="background:#00bcd4"></div>
-            <div class="char-option-name">Immune Cell</div>
             <span class="soon-pill">Soon</span>
           </div>
         </div>
@@ -1685,7 +1682,8 @@ video#result::-webkit-media-controls-start-playback-button { display: none !impo
 
     <div id="empty">
       <div class="empty-glass">
-        <video class="empty-panel-video" id="empty-panel-video" autoplay loop muted playsinline src="assets/insiders.mp4"></video>
+        <video class="empty-panel-video" id="empty-panel-video" autoplay loop muted playsinline style="display:none"></video>
+        <img class="empty-panel-video" id="empty-panel-img" alt="" src="assets/characters/gut_hero.png"/>
         <div class="empty-cta">
           <div class="empty-title">Ready to generate</div>
           <div class="empty-sub">Choose a direction and a voice line, then generate.</div>
@@ -1919,35 +1917,67 @@ async function testKeys() {
   btn.disabled = false;
 }
 
-// ─── CHARACTER CONTINUITY BIBLE (Gut Bacteria) ───────────────────────────────
-// This is the master reference. CHARACTER_CORE goes directly into every Veo prompt.
-// Never deviate from this spec — it enforces consistency across all generations.
+// ─── CHARACTER REGISTRY (continuity bibles) ──────────────────────────────────
+// One entry per character: its Veo reference image, its CHARACTER_CORE continuity
+// bible (appearance only — the shared FLOAT_DIRECTIVE and the pipeline add the rest),
+// and its landing preview. Source bibles: characters/continuity-bibles.md.
+// `ready` gates whether it can be selected and generated.
+const CHARACTERS = {
+  'Gut Bacteria': {
+    ref: 'assets/characters/gut_hero.png',
+    preview: 'assets/characters/gut_hero.png', previewType: 'image',
+    ready: true,
+    core: `CHARACTER: A cheerful translucent tadpole-like gut creature — an oversized smooth rounded frog-like head tapering into a long, curved pollywog tail body. Material: CLEAR lime-GREEN translucent glass-jelly, wet and glossy, with soft subsurface scattering and a soft specular highlight on the crown. Interior: a dense coil of glossy PINK and ORANGE intestines packed visibly inside the translucent body, clearly seen through the skin — the defining feature. Eyes: exactly TWO small round dark eyes set wide and low, friendly and expressive. Mouth: a wide, soft, highly expressive mouth. Limbs: small translucent webbed hand-fins either side. Matches the reference image exactly. NEVER: opaque, dome-headed, golden-coral interior, dry, clothed, large white sclera.`,
+  },
+  'Energy Cell': {
+    ref: 'assets/characters/mitochondria_hero.png',
+    preview: 'assets/characters/mitochondria_hero.png', previewType: 'image',
+    ready: true,
+    core: `CHARACTER: A glowing neon mitochondria shaped like a soft rounded bean / peanut. Material: translucent blue-green bioluminescent body with a VIOLET-PURPLE glowing rim-light outline, lit from within. Interior: a swirling tangle of luminous pale-cyan filaments (cristae) coiling through the lower body like glowing noodles — the defining feature. Eyes: exactly TWO round PINK-MAGENTA neon glowing eyes; a matching pink neon smile-line mouth. Holographic, electric, softly pulsing. Matches the reference image exactly. NEVER: opaque, dull, hard-edged, limbs, hair, spikes.`,
+  },
+  'Hair Cell': {
+    ref: 'assets/characters/hair_hero.png',
+    preview: 'assets/characters/hair_hero.png', previewType: 'image',
+    ready: true,
+    core: `CHARACTER: A delicate sensory hair cell styled like a weeping willow / sea anemone. Base: a bulbous rounded AMBER-TAN root bulb, soft and glossy, organ-like. Stalk: a slender curved tan neck rising from the bulb. Near the top: exactly TWO small bead eyes and a small round mouth. Crown: a dense cascade of long, fine, WHITE feathery strands (stereocilia) fanning up then draping down and outward like willow fronds — the defining feature, always flowing and trailing. Naturalistic, soft, organic, photoreal. Matches the reference image exactly. NEVER: glass, neon, spiky, stiff strands, hard geometry.`,
+  },
+  'Immune Cell': {
+    ref: 'assets/characters/immune_hero.png',
+    preview: 'assets/characters/immune_hero.png', previewType: 'image',
+    ready: true,
+    core: `CHARACTER: A friendly immune cell shaped like a soft pufferfish sphere. Material: pale translucent FROSTED-BLUE glass, faintly glowing, with soft subsurface scattering. Surface: entirely covered in soft, semi-translucent tapering SPIKES with pale YELLOW tips — the defining feature; soft and gently drifting, never sharp. Eyes: exactly TWO round eyes with blue irises; a small soft mouth. Tiny yellow flecks scattered across the body. Matches the reference image exactly. NEVER: opaque, hard dangerous spikes, green, dome-headed, limbs.`,
+  },
+};
 
-const CHARACTER_CORE = `CHARACTER: Chibi humanoid — oversized smooth rounded dome head (approx 60% of total height), short stubby torso, small round arms and legs, no neck. Material: CLEAR translucent iridescent glass-resin — pearlescent rainbow subsurface scattering, wet glossy surface, a single soft specular highlight on the crown of the dome. Interior: a dense tangle of fine GOLDEN-AMBER coral-like filaments glowing warmly inside the head and trailing into the body — like illuminated brain-coral or delicate gold noodles. Eyes: exactly TWO small round eyes with subtle TEAL-DARK pupils, set LOW on the face, slightly inset — small and understated, NOT large, NO white sclera, NOT Pixar-style round cartoon eyes, NOT anime — alien, quiet, slightly insectoid, matching the reference image exactly. Mouth: a small circular opening, closed and barely visible by default. The character FLOATS weightlessly in mid-air with a slow gentle breathing bob — feet completely clear of any surface, genuinely suspended in space as if drifting underwater. It NEVER stands, walks, steps, marches or touches the ground, and there is no floor or surface beneath it; every movement happens while it hovers, drifts and bobs in mid-air. NEVER: opaque, purple-tinted, featureless, clothed, wearing hats, large white eyes, standing on ground, walking, stepping, feet touching any surface.`;
+// Shared across every character — the float/weightlessness rule that CHARACTER_CORE used
+// to bake in, factored out so each bible stays appearance-only.
+const FLOAT_DIRECTIVE = `MOVEMENT & FLOAT: The character FLOATS weightlessly in mid-air with a slow, gentle breathing bob — its base/feet completely clear of any surface, genuinely suspended in space as if drifting underwater. It NEVER stands, walks, steps or touches the ground, and there is NO floor or surface beneath it; every movement happens while it hovers, drifts and bobs in mid-air. Eyes stay exactly as in the reference image — understated, never enlarged into Pixar-style round cartoon eyes.`;
 
-// CROWD directive — appended when "Crowd" cast is selected. Establishes that the scene is
-// filled with EXACT identical replicas of the hero (no variation), one hero front-and-centre.
-const CROWD_DIRECTIVE = `CAST: The scene is filled with a CROWD of the SAME character — every single figure is an EXACT identical copy of the reference-image character, each one with the same oversized clear-glass dome head, the same dense GOLDEN-AMBER coral filament interior glowing inside its head and body, the same low small teal eyes, and the same proportions. Critical: every character in the crowd is fully detailed and identical to the hero — none is a plain or empty glass figure, every one has the glowing golden interior.
+function activeCore() { return (CHARACTERS[activeChar] || CHARACTERS['Gut Bacteria']).core; }
+
+// CROWD directive — appended when "Crowd" cast is selected. Character-agnostic: it refers
+// to "the character described above", so it works for every character in the registry.
+const CROWD_DIRECTIVE = `CAST: The scene is filled with a CROWD of the SAME character — every single figure is an EXACT identical copy of the reference-image character, with the same body, material, colouring and features described above. Critical: every character in the crowd is fully detailed and identical to the hero — none is a plain, empty or simplified figure.
 CROWD LAYOUT — MESSY AND RANDOM: The characters are scattered at RANDOM, irregular positions throughout the scene and at VARYING DEPTHS — some nearer the camera, some further back, drifting at different heights, overlapping and clustered together at uneven distances, jumbled and disorganised like a real packed crowd. Because the character model is identical they are all the same actual size, but perspective makes the nearer ones appear larger and the further ones smaller. ABSOLUTELY NO grid, NO neat rows, NO columns, NO straight lines, NO even spacing, NO symmetry and NO regimented alignment — the arrangement is organic, cluttered and chaotic. No single character is a focal hero.
 CROWD MOTION — UNSYNCHRONISED: Each character moves INDEPENDENTLY with its own loose, randomised timing, phase and rhythm — at any given moment every one is at a DIFFERENT point in the motion, no two doing the exact same thing at the same time. NOT a synchronised routine, NOT a marching block, NOT a dance troupe moving in unison — a chaotic living crowd of individuals, each offset and out of step with the others.`;
 
 // Action descriptions — used as Claude's creative brief. Claude writes the physical
 // movement only; the compiler handles everything structural.
 const MOOD_BRIEFS = {
-  party:   'Full body bounces with explosive rhythmic joy, arms thrust overhead, head bobbing, the golden interior swirling and brightening with each beat.',
-  sick:    'Violently and visibly ILL: the whole body hunches and convulses in queasy waves, shoulders heaving, head lolling and swaying woozily, arms clutching the belly, a sickly GREEN tinge washing through the dimming glass interior as it shudders and wobbles like it is about to throw up.',
-  sleepy:  'Eyelids droop in slow-motion, body sways gently as if about to topple, settling into a drowsy rhythmic nod with the golden core pulsing slowly.',
-  excited: 'Body quivers and vibrates with barely-contained energy, eyes shoot wide, both arms fling out with fingers spread, bouncing rapidly on the spot, the golden interior flaring brighter with electric excitement.',
+  party:   'Full body bounces with explosive rhythmic joy, thrusting upward and bobbing hard on every beat, its inner glow pulsing and brightening with the rhythm.',
+  sick:    'Violently and visibly ILL: the whole body hunches and convulses in queasy waves, heaving and shuddering, head lolling and swaying woozily, drooping and wobbling as if about to throw up.',
+  sleepy:  'Droops in slow-motion, body swaying gently as if about to topple, settling into a drowsy rhythmic nod as its inner glow dims and pulses slowly.',
+  excited: 'Quivers and vibrates with barely-contained energy, eyes shooting wide, flinging outward and bouncing rapidly on the spot, its inner glow flaring brighter with electric excitement.',
 };
 
 // Crowd-specific action briefs — a whole rave of identical characters reads very differently
 // from a single figure. When present, these override the solo brief in crowd mode. The body
 // movement only; mouth/goo (e.g. being sick) is handled separately in the MOUTH block.
 const CROWD_MOOD_BRIEFS = {
-  party:   'The whole crowd bounces and bobs up and down in the air to a pounding rave beat, hands thrown overhead, heads nodding hard, golden interiors flaring on the beat — and ONE character crowd-surfs, lying back and floating along the top of the crowd, passed over the upraised hands of the others.',
-  sick:    'The whole crowd is visibly, violently ILL — bodies lurch and convulse in big queasy waves, hunching and heaving, heads lolling and swaying, arms clutching bellies, the glass interiors washing a sickly murky GREEN as they shudder and look about to throw up, each at its own offset timing.',
-  sleepy:  'The crowd drifts drowsily — SOME characters are completely fast asleep, hanging limp with eyes shut and golden cores dimmed low, while others nod off in slow heavy bobs, the odd one jolting awake before drooping again.',
-  excited: 'The whole crowd vibrates and quivers with barely-contained energy, eyes shooting wide, arms flinging out, every character bouncing rapidly in place out of sync, golden interiors flaring electric-bright across the crowd.',
+  party:   'The whole crowd bounces and bobs up and down in the air to a pounding rave beat, heaving upward and nodding hard, inner glows flaring on the beat — and ONE character crowd-surfs, lying back and floating along the top of the crowd, passed over the others.',
+  sick:    'The whole crowd is visibly, violently ILL — bodies lurch and convulse in big queasy waves, hunching and heaving, heads lolling and swaying, shuddering as if about to throw up, each at its own offset timing.',
+  sleepy:  'The crowd drifts drowsily — SOME characters are completely fast asleep, hanging limp with eyes shut and their inner glow dimmed low, while others nod off in slow heavy bobs, the odd one jolting awake before drooping again.',
+  excited: 'The whole crowd vibrates and quivers with barely-contained energy, eyes shooting wide, flinging outward, every character bouncing rapidly in place out of sync, inner glows flaring electric-bright across the crowd.',
 };
 
 // Short environment labels for substitution into the [ENVIRONMENT] placeholder below.
@@ -2000,6 +2030,7 @@ FOREGROUND DRIFT: Strange soft-focus biological elements lifted from this microb
 
 // ─── STATE ────────────────────────────────────────────────────────────────────
 let mood = null, format = '9:16', background = 'studio', activeCat = 'branded', selectedPhrase = null, cameraMove = null, cast = 'solo', veoModel = 'fast';
+let activeChar = 'Gut Bacteria';  // selected character — drives reference image, continuity bible and preview
 let voiceTag = '';    // shows the output's voice source (ElevenLabs vs Veo fallback)
 let lastPrompt = '';  // the exact compiled Veo prompt behind the current clip (for reproducibility)
 let variantCount = 1; // how many variants to fan out per generate
@@ -2014,10 +2045,19 @@ function toggleCharDropdown() {
   wrap.classList.toggle('open', !open);
 }
 
-// Each character has its own preview clip shown behind the landing panel.
-const CHARACTER_VIDEOS = {
-  'Gut Bacteria': 'assets/insiders.mp4',
-};
+// Swap the landing-panel preview to a character's clip (video) or still (image).
+function applyPreview(name) {
+  const c = CHARACTERS[name]; if (!c) return;
+  const vid = document.getElementById('empty-panel-video');
+  const img = document.getElementById('empty-panel-img');
+  if (c.previewType === 'video') {
+    if (img) img.style.display = 'none';
+    if (vid) { vid.style.display = ''; if (!vid.src.endsWith(c.preview)) { vid.src = c.preview; } vid.play().catch(()=>{}); }
+  } else {
+    if (vid) { vid.pause(); vid.style.display = 'none'; }
+    if (img) { img.src = c.preview; img.style.display = ''; }
+  }
+}
 
 function selectChar(el) {
   if (el.classList.contains('disabled')) return;
@@ -2026,14 +2066,13 @@ function selectChar(el) {
   document.getElementById('charDropdown').classList.remove('open');
   document.getElementById('charWrap').classList.remove('open');
 
-  // Reflect the choice in the trigger label and swap the landing preview clip.
+  // Set the active character (drives the reference image + continuity bible + preview).
   const name = el.querySelector('.char-option-name')?.textContent.trim();
-  if (name) {
+  if (name && CHARACTERS[name]) {
+    activeChar = name;
     const label = document.querySelector('.char-select-trigger .char-name');
     if (label) label.textContent = name;
-    const vid = document.getElementById('empty-panel-video');
-    const src = CHARACTER_VIDEOS[name];
-    if (vid && src && !vid.src.endsWith(src)) { vid.src = src; vid.play().catch(()=>{}); }
+    applyPreview(name);
   }
 }
 
@@ -2215,16 +2254,18 @@ Lip detail: lips part for vowels, close for B/M/P sounds, jaw drops for open vow
   // character so Veo weights it over the calm "floating bob" baseline of CHARACTER_CORE.
   const actionBlock = `ACTION — THE CENTRAL PERFORMANCE (this is the single most important thing happening in the clip; make it bold, exaggerated and unmistakably clear, dominating the character's whole body): ${actionDesc}`;
 
-  // Assemble optimal Veo 3.1 multi-block prompt — each block is a separate directive layer
+  // Assemble optimal Veo 3.1 multi-block prompt — each block is a separate directive layer.
+  // The character's own continuity bible + the shared float directive come right after the shot.
   const blocks = [
     cameraBlock || getDefaultShot(),
-    CHARACTER_CORE,
+    activeCore(),
+    FLOAT_DIRECTIVE,
     isCrowd ? CROWD_DIRECTIVE : null,
     actionBlock,
     mouthBlock,
     BG_BRIEFS[background] || BG_BRIEFS.studio,
     sfxBlock,
-    `QUALITY: Photorealistic CGI animation. Soft subsurface scattering through glass. Cinematic depth of field. ${format === '9:16' ? 'Vertical 9:16 social format.' : 'Widescreen 16:9.'}${isCrowd ? ' Every character is an EXACT identical, fully-detailed replica — same proportions, glass material, glowing golden interior and eyes — scattered at random positions and varying depths with no grid, rows or even spacing, none more prominent than another, each moving independently and out of sync.' : ''} NO subtitles, NO captions, NO on-screen text, words, letters, numbers, watermarks or logos anywhere in the frame. 8-second seamless loop.`,
+    `QUALITY: Photorealistic CGI animation. Soft subsurface scattering. Cinematic depth of field. ${format === '9:16' ? 'Vertical 9:16 social format.' : 'Widescreen 16:9.'}${isCrowd ? ' Every character is an EXACT identical, fully-detailed replica of the reference character — same body, material, colouring and features — scattered at random positions and varying depths with no grid, rows or even spacing, none more prominent than another, each moving independently and out of sync.' : ''} NO subtitles, NO captions, NO on-screen text, words, letters, numbers, watermarks or logos anywhere in the frame. 8-second seamless loop.`,
   ];
   return blocks.filter(Boolean).join('\n\n');
 }
@@ -2249,11 +2290,12 @@ function getDefaultShot() {
 // Load the hero art as a clean isolated PNG and base64-encode it. This is passed to
 // Veo 3.1 as an ASSET reference image (an ingredient), NOT a first frame — so the model
 // keeps the character's exact look while generating a brand-new animated scene around it.
-let REF_CACHE = null;
+const REF_CACHE = {};  // keyed by reference path, so each character caches separately
 async function getCharacterReference() {
-  if (REF_CACHE) return REF_CACHE;
-  const resp = await fetch('assets/Bacteria_Hero.png');
-  if (!resp.ok) throw new Error('character reference image failed to load');
+  const path = (CHARACTERS[activeChar] || CHARACTERS['Gut Bacteria']).ref;
+  if (REF_CACHE[path]) return REF_CACHE[path];
+  const resp = await fetch(path);
+  if (!resp.ok) throw new Error(`character reference image failed to load (${activeChar})`);
   const blob = await resp.blob();
   const data = await new Promise((res, rej) => {
     const r = new FileReader();
@@ -2261,8 +2303,8 @@ async function getCharacterReference() {
     r.onerror = () => rej(new Error('failed to read reference image'));
     r.readAsDataURL(blob);
   });
-  REF_CACHE = { data, mimeType: blob.type || 'image/png' };
-  return REF_CACHE;
+  REF_CACHE[path] = { data, mimeType: blob.type || 'image/png' };
+  return REF_CACHE[path];
 }
 
 // ─── STEP 3: Veo 3.1 video via Vercel serverless function ─────────────────────
@@ -2667,7 +2709,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-show('empty'); tick(); updateCostHint();
+show('empty'); tick(); updateCostHint(); applyPreview(activeChar);
 </script>
 </body>
 </html>
